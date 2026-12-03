@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>DropRoute</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root {
+  --navy: #0D1B2A;
+  --navy-2: #1B263B;
+  --slate: #415A77;
+  --sage: #778D7A;
+  --sand: #D4C4A8;
+  --cream: #F4F1DE;
+  --cream-2: #EDE9D8;
+  --success: #778D7A;
+  --warn: #C4A484;
+  --danger: #A67C6D;
+  --glass: rgba(13, 27, 42, 0.72);
+  --glass-light: rgba(244, 241, 222, 0.92);
+  --shadow: 0 12px 40px rgba(13, 27, 42, 0.28);
+  --radius: 20px;
+  --radius-sm: 14px;
+  --radius-pill: 999px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  color: var(--cream);
+  background: var(--navy);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#map { position: fixed !important; inset: 0; }
+
+/* Top mission bar */
+#top {
+  position: fixed; z-index: 4;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%; transform: translateX(-50%);
+  width: min(420px, calc(100% - 144px));
+  background: var(--glass);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(244,241,222,0.12);
+  border-radius: var(--radius-pill);
+  padding: 10px 18px;
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+#mission {
+  font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+  color: var(--cream); opacity: 0.95;
+}
+progress {
+  display: block; width: 100%; height: 4px; margin-top: 6px;
+  border: none; border-radius: 4px; overflow: hidden;
+  background: rgba(244,241,222,0.15);
+  accent-color: var(--sage);
+}
+progress::-webkit-progress-bar { background: rgba(244,241,222,0.15); border-radius: 4px; }
+progress::-webkit-progress-value { background: var(--sage); border-radius: 4px; transition: width 0.4s ease; }
+progress::-moz-progress-bar { background: var(--sage); border-radius: 4px; }
+
+/* Side rails */
+.rail {
+  position: fixed; z-index: 4;
+  top: max(12px, env(safe-area-inset-top));
+  display: flex; flex-direction: column; gap: 8px;
+}
+#left { left: 12px; }
+#right { right: 12px; }
+
+.rail button {
+  width: 52px; height: 52px;
+  border: none; border-radius: 16px;
+  background: var(--glass);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+
+
+  border: 1px solid rgba(244,241,222,0.12);
+  color: var(--cream);
+  font-family: inherit; font-size: 11px; font-weight: 600;
+
+
+
+  cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  transition: background 0.2s, transform 0.15s, border-color 0.2s;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+}
+.rail button b { font-size: 18px; line-height: 1; font-weight: 500; }
+.rail button:hover { background: rgba(27,38,59,0.9); border-color: rgba(244,241,222,0.22); }
+.rail button:active { transform: scale(0.96); }
+.rail button.on {
+  background: var(--cream);
+  color: var(--navy);
+  border-color: transparent;
+}
+#right button { width: 46px; height: 46px; font-size: 16px; border-radius: 14px; }
+
+/* Main panel */
+#panel {
+  position: fixed; z-index: 5;
+  left: 0; right: 0; bottom: 0;
+  height: min(62%, 620px);
+  display: flex; flex-direction: column;
+  background: var(--navy-2);
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -16px 48px rgba(0,0,0,0.4);
+  border: 1px solid rgba(244,241,222,0.08);
+  border-bottom: none;
+  transition: height 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#panel.mini { height: 108px; }
+#panel.mini #scroll, #panel.mini nav { opacity: 0; pointer-events: none; }
+
+#scroll {
+  flex: 1; overflow: auto;
+  padding: 18px 16px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--slate) transparent;
+}
+#scroll::-webkit-scrollbar { width: 5px; }
+#scroll::-webkit-scrollbar-thumb { background: var(--slate); border-radius: 4px; }
+
+nav {
+  display: flex; gap: 4px;
+  margin: 6px 14px 14px;
+  padding: 5px;
+  background: rgba(13,27,42,0.55);
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(244,241,222,0.06);
+}
+nav button {
+  flex: 1; border: none; border-radius: var(--radius-pill);
+  padding: 12px 8px;
+  background: transparent;
+  color: var(--sand);
+  font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+nav button.on {
+  background: var(--cream);
+  color: var(--navy);
+}
+nav button:not(.on):hover { color: var(--cream); }
+
+@media (min-width: 860px) {
+  #panel {
+    top: 0; bottom: 0; right: auto;
+    width: 440px; height: auto !important;
+    border-radius: 0 28px 28px 0;
+    border-right: 1px solid rgba(244,241,222,0.08);
+  }
+  #left { left: 456px; }
+  #top { left: calc(440px + (100% - 440px) / 2); width: min(380px, calc(100% - 520px)); }
+}
+
+/* Typography & sections */
+section { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+section.hide { display: none; }
+h2 {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 28px; font-weight: 400;
+  color: var(--cream);
+  letter-spacing: -0.01em;
+
+
+  margin-bottom: 2px;
+}
+h2 span { color: var(--sand); font-size: 0.7em; font-style: italic; }
+
+/* Cards & controls */
+.card {
+
+
+
+  background: rgba(13,27,42,0.45);
+  border: 1px solid rgba(244,241,222,0.08);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.card:hover { border-color: rgba(244,241,222,0.14); }
+.card.delivered { border-left: 4px solid var(--sage); }
+.card.returned { border-left: 4px solid var(--danger); }
+.card.cancelled { border-left: 4px solid var(--slate); opacity: .75; }
+.card.pending { border-left: 4px solid var(--slate); }
+
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.row > * { flex: 1; min-width: 0; }
+
+button, .btn, input, textarea {
+  font-family: inherit;
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 12px 16px;
+  font-size: 14px; font-weight: 600;
+  color: var(--cream);
+  background: rgba(65,90,119,0.45);
+  transition: background 0.2s, transform 0.15s, opacity 0.2s;
+}
+button, .btn { cursor: pointer; }
+button:hover, .btn:hover { background: rgba(65,90,119,0.7); }
+button:active { transform: scale(0.98); }
+button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+button.primary, .btn.primary, button.dark {
+  background: var(--cream);
+  color: var(--navy);
+}
+button.primary:hover, .btn.primary:hover, button.dark:hover {
+  background: #fff;
+}
+button.ghost {
+  background: transparent;
+  border: 1px solid rgba(244,241,222,0.18);
+  color: var(--sand);
+}
+button.ghost:hover { border-color: var(--sand); color: var(--cream); }
+button.danger { background: rgba(166,124,109,0.25); color: #E8C4B8; }
+button.danger:hover { background: rgba(166,124,109,0.4); }
+
+input, textarea {
+  width: 100%;
+  background: rgba(13,27,42,0.6);
+  border: 1px solid rgba(244,241,222,0.1);
+  border-radius: var(--radius-sm);
+  color: var(--cream);
+  font-weight: 500;
+  margin: 0;
+}
+input::placeholder, textarea::placeholder { color: rgba(212,196,168,0.45); }
+input:focus, textarea:focus {
+  outline: none;
+  border-color: var(--sage);
+  box-shadow: 0 0 0 3px rgba(119,141,122,0.2);
+}
+textarea { border-radius: 14px; resize: vertical; min-height: 64px; line-height: 1.45; }
+
+label.field {
+  display: block;
+  font-size: 12px; font-weight: 600;
+  color: var(--sand);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+/* Upload zone */
+.upload-zone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; text-align: center;
+  min-height: 140px;
+  background: linear-gradient(145deg, rgba(27,38,59,0.9), rgba(13,27,42,0.7));
+  border: 1.5px dashed rgba(212,196,168,0.35);
+  border-radius: var(--radius);
+  padding: 24px 16px;
+
+
+  cursor: pointer;
+  transition: border-color 0.25s, background 0.25s, transform 0.2s;
+  position: relative;
+  overflow: hidden;
+}
+.upload-zone:hover, .upload-zone.drag {
+  border-color: var(--sage);
+  background: linear-gradient(145deg, rgba(27,38,59,1), rgba(13,27,42,0.85));
+  transform: translateY(-1px);
+
+
+
+}
+.upload-zone .icon {
+  width: 56px; height: 56px;
+  border-radius: 18px;
+  background: rgba(119,141,122,0.2);
+  display: grid; place-items: center;
+  font-size: 26px;
+}
+.upload-zone b { font-size: 16px; color: var(--cream); }
+.upload-zone small { font-size: 12px; color: var(--sand); max-width: 260px; line-height: 1.4; }
+.upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* Radius control */
+.radius-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px;
+}
+.radius-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+}
+.radius-head span { font-size: 13px; color: var(--sand); font-weight: 500; }
+.radius-head b {
+  font-family: 'Instrument Serif', serif;
+  font-size: 22px; color: var(--cream); font-weight: 400;
+}
+input[type=range] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px; padding: 0;
+  background: rgba(65,90,119,0.5);
+  border-radius: 6px; border: none;
+  accent-color: var(--sage);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: var(--cream);
+  border: 3px solid var(--sage);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-thumb {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: var(--cream);
+  border: 3px solid var(--sage);
+  cursor: pointer;
+}
+
+/* Status toast */
+#status {
+  margin: 0 0 10px;
+  padding: 12px 16px;
+  background: rgba(119,141,122,0.18);
+  border: 1px solid rgba(119,141,122,0.35);
+  border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 600;
+  color: var(--cream);
+  display: none;
+  animation: fadeIn 0.3s ease;
+}
+#status.show { display: block; }
+#status.error {
+  background: rgba(166,124,109,0.2);
+  border-color: rgba(166,124,109,0.4);
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* Address list cards */
+.addr-card {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.addr-card img {
+  max-width: 100%; max-height: 140px;
+  object-fit: contain; border-radius: 12px;
+  background: rgba(0,0,0,0.2);
+
+
+}
+.addr-meta {
+  font-size: 12px; color: var(--sand);
+  display: flex; align-items: center; gap: 6px;
+}
+.addr-meta .tag {
+  background: rgba(65,90,119,0.5);
+  padding: 2px 8px; border-radius: 6px;
+  font-weight: 600; font-size: 11px;
+}
+.addr-meta .tag.warn { background: rgba(196,164,132,0.3); color: var(--warn); }
+.addr-meta .tag.ok { background: rgba(119,141,122,0.3); color: #A8C4A8; }
+
+
+
+/* Stats */
+.stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+}
+.stats .card {
+  text-align: center; padding: 16px 8px;
+  background: rgba(13,27,42,0.5);
+}
+.stats b {
+  display: block;
+  font-family: 'Instrument Serif', serif;
+  font-size: 32px; font-weight: 400;
+  color: var(--cream);
+  line-height: 1.1;
+}
+.stats span { font-size: 11px; color: var(--sand); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Group / stop cards */
+.stop-card {
+  background: rgba(13,27,42,0.55);
+  border: 1px solid rgba(244,241,222,0.1);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 4px;
+}
+.stop-card .stop-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  margin-bottom: 8px;
+}
+.stop-card .stop-num {
+  font-family: 'Instrument Serif', serif;
+  font-size: 20px; color: var(--cream);
+}
+.stop-card .stop-info { font-size: 12px; color: var(--sand); line-height: 1.4; }
+.stop-card .packages { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+/* Dialog */
+dialog {
+  border: none;
+  border-radius: 24px;
+  width: min(94vw, 440px);
+  background: var(--navy-2);
+  color: var(--cream);
+  padding: 0;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+  border: 1px solid rgba(244,241,222,0.1);
+}
+dialog::backdrop { background: rgba(13,27,42,0.75); backdrop-filter: blur(6px); }
+dialog .dlg-body { padding: 20px; }
+dialog h2 { font-size: 24px; margin-bottom: 12px; }
+dialog img {
+  width: 100%; max-height: 200px; object-fit: contain;
+  border-radius: 14px; background: rgba(0,0,0,0.25); margin-bottom: 12px;
+}
+dialog .row { margin-top: 14px; }
+
+/* Map markers */
+.pin {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--navy);
+  border: 3px solid var(--navy);
+  display: grid; place-items: center;
+  font-weight: 700; font-size: 13px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  font-family: 'DM Sans', sans-serif;
+}
+.pin.start { background: var(--sage); color: #fff; border-color: var(--navy); }
+.dot {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+
+
+    background: var(--sand);
+    border: 2.5px solid var(--navy);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+
+/* Empty / grow states */
+.grow {
+  flex: 1; display: flex; flex-direction: column;
+  justify-content: center; align-items: center;
+  text-align: center; gap: 8px; min-height: 120px;
+  color: var(--sand);
+}
+.grow b { color: var(--cream); font-size: 16px; }
+
+/* Small helpers */
+.hint { font-size: 12px; color: var(--sand); line-height: 1.4; }
+
+
+
+.mb-8 { margin-bottom: 8px; }
+.mt-8 { margin-top: 8px; }
+.gap-8 { gap: 8px; }
+.flex { display: flex; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.actions button { flex: 1; min-width: 90px; font-size: 13px; padding: 10px 12px; }
+
+/* Loading pulse */
+.pulse { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <span id="mission">Add your first address</span>
+  <progress id="prog" value="0" max="1"></progress>
+</div>
+
+<div class="rail" id="left">
+  <button data-t="add" class="on" title="Add addresses"><b>＋</b>Add</button>
+  <button data-t="route" title="Mission route"><b>➤</b>Route</button>
+  <button data-t="dash" title="Dashboard"><b>▦</b>Board</button>
+</div>
+
+<div class="rail" id="right">
+  <button id="size" aria-label="Toggle panel size" title="Expand map">⇕</button>
+  <button id="fit" aria-label="Fit route" title="Fit route">◎</button>
+  <button id="tilt" aria-label="Toggle 3D" title="3D view">3D</button>
+</div>
+
+<div id="panel">
+  <div id="scroll">
+    <p id="status"></p>
+
+    <section id="add">
+      <h2>New drops <span>· batch ready</span></h2>
+
+      <label class="upload-zone" id="uploadZone" for="files">
+        <div class="icon">📷</div>
+        <b>Scan or upload address photos</b>
+        <small>Clear printed English text works best. You confirm every address before it is saved. Handles 50+ photos.</small>
+        <input id="files" type="file" accept="image/*" multiple capture="environment">
+      </label>
+
+      <div class="row">
+        <button id="manual" class="ghost">Type address</button>
+        <button id="clear" class="danger">Clear all</button>
+      </div>
+
+      <div>
+        <label class="field" for="city">City / region (helps geocoding)</label>
+        <input id="city" value="Chennai, Tamil Nadu" aria-label="City">
+      </div>
+      <div>
+        <label class="field" for="start">Start point (leave blank = my location)</label>
+        <input id="start" placeholder="e.g. warehouse gate or office address">
+      </div>
+
+      <div class="card radius-card">
+        <div class="radius-head">
+          <span>Group nearby addresses within</span>
+          <b id="rv">100 m</b>
+        </div>
+        <input id="radius" type="range" min="15" max="800" step="5" value="100">
+
+
+        <p class="hint">Addresses closer than this distance share one common stop. 15–25 m is ideal for same building / compound.</p>
+      </div>
+
+      <div id="list"></div>
+
+      <button id="go" class="primary" style="width:100%;padding:16px;font-size:15px;margin-top:4px">
+        Group &amp; build route →
+      </button>
+    </section>
+
+    <section id="route" class="hide">
+      <h2>Mission route</h2>
+      <input id="q" type="search" placeholder="Search address…">
+      <div id="groups" class="grow" style="justify-content:flex-start;align-items:stretch;text-align:left"></div>
+    </section>
+
+    <section id="dash" class="hide"></section>
+  </div>
+  <nav>
+
+
+
+    <button data-t="add" class="on">Add</button>
+    <button data-t="route">Route</button>
+    <button data-t="dash">Dashboard</button>
+  </nav>
+</div>
+
+<dialog id="confirm">
+  <div class="dlg-body">
+    <h2>Confirm address</h2>
+    <img id="cimg" alt="Uploaded photo">
+    <label class="field" for="ctext">Address text (edit if needed)</label>
+    <textarea id="ctext" rows="4" aria-label="Address from photo"></textarea>
+    <div class="row">
+      <button id="cno" class="ghost">Discard</button>
+      <button id="cyes" class="primary">Confirm &amp; add</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+   const e = Object.assign(document.createElement(tag), props);
+   e.append(...kids);
+   return e;
+};
+const say = (t, isError = false) => {
+   const s = $('status');
+   s.textContent = t || '';
+   s.classList.toggle('show', !!t);
+   s.classList.toggle('error', isError);
+};
+
+const store = {
+   get() { try { return JSON.parse(localStorage.droproute) || {}; } catch { return {}; } },
+   set(v) { try { localStorage.droproute = JSON.stringify(v); } catch { say('Could not save on this device.', true); } }
+};
+
+const saved = store.get();
+let items = saved.items || [];
+let plan = saved.plan || null;
+let map, markers = [], busy = false, reading = 0, picking = null, loading = null, lastGeocode = 0;
+
+const fields = ['city', 'start', 'radius'];
+fields.forEach(f => {
+  if (saved[f] != null) $(f).value = saved[f];
+  $(f).addEventListener('change', save);
+});
+
+function save() {
+  const v = { items, plan };
+  fields.forEach(f => v[f] = $(f).value.trim());
+  store.set(v);
+}
+
+const showR = () => { $('rv').textContent = $('radius').value + ' m'; };
+$('radius').oninput = showR; showR();
+
+function tab(t) {
+  document.querySelectorAll('section').forEach(s => s.classList.toggle('hide', s.id !== t));
+  document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('panel').classList.remove('mini');
+  $('scroll').scrollTop = 0;
+}
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => tab(b.dataset.t));
+
+
+$('size').onclick = () => $('panel').classList.toggle('mini');
+
+const newItem = (address = '') => ({
+  id: Date.now() + Math.random(),
+  address,
+  status: 'pending'
+});
+
+function invalidate() {
+  plan = null;
+  draw();
+  save();
+  render();
+}
+
+/* ─── List rendering ─── */
+function renderList() {
+  if (!items.length) {
+    $('list').replaceChildren();
+    return;
+  }
+  $('list').replaceChildren(...items.map(it => {
+    const ta = el('textarea', {
+
+
+
+       rows: 2,
+       value: it.address,
+       placeholder: 'Address',
+       oninput: () => {
+         it.address = ta.value;
+         delete it.pos;
+         picking = null;
+         delete it.problem;
+         plan = null;
+         draw();
+         save();
+         renderRoute();
+         renderDash();
+       }
+     });
+     const c = el('div', { className: 'card addr-card' });
+     if (it.img) c.append(el('img', { src: it.img, alt: 'Address photo' }));
+     c.append(ta);
+
+     const meta = el('div', { className: 'addr-meta' });
+     if (it.problem) {
+       meta.append(el('span', { className: 'tag warn', textContent: it.problem }));
+     } else if (it.pos?.type === 'MANUAL') {
+       meta.append(el('span', { className: 'tag ok', textContent: 'Pinned by you' }));
+     } else if (it.pos?.type === 'ROOFTOP') {
+       meta.append(el('span', { className: 'tag ok', textContent: 'Precise location' }));
+     }
+     c.append(meta);
+
+      const actions = el('div', { className: 'actions' });
+      actions.append(
+         el('button', {
+           className: 'ghost',
+           textContent: 'Pin on map',
+           onclick: async () => {
+             if (busy) return;
+             try {
+               await loadMaps();
+               picking = it;
+               $('panel').classList.add('mini');
+               say('Tap the exact spot on the map.');
+             } catch (e) { say(e.message, true); }
+           }
+         }),
+         el('button', {
+           className: 'danger',
+           textContent: 'Remove',
+           onclick: () => {
+             if (busy) return;
+             if (picking === it) picking = null;
+             items = items.filter(x => x !== it);
+             invalidate();
+           }
+         })
+      );
+      c.append(actions);
+      return c;
+    }));
+}
+
+$('manual').onclick = () => {
+  if (busy) return;
+  items.push(newItem());
+
+
+    invalidate();
+    setTimeout(() => {
+      const tas = $('list').querySelectorAll('textarea');
+      if (tas.length) tas[tas.length - 1].focus();
+    }, 50);
+};
+
+$('clear').onclick = () => {
+   if (!busy && confirm('Delete all addresses and delivery records?')) {
+     items = [];
+     picking = null;
+     invalidate();
+   }
+};
+
+/* ─── Photo / OCR (robust for many images) ─── */
+const script = src => new Promise((ok, no) => {
+  const s = el('script', { src, onload: ok, onerror: () => no(Error('Could not load text reader. Check internet.')) });
+  document.head.append(s);
+});
+
+function ask(url, text) {
+  return new Promise(ok => {
+    const d = $('confirm');
+    $('cimg').src = url;
+    $('ctext').value = text;
+    const done = v => { d.close(); ok(v); };
+
+
+
+      $('cyes').onclick = () => {
+         const v = $('ctext').value.trim();
+         if (v) done(v);
+         else say('Please enter an address.', true);
+      };
+      $('cno').onclick = () => done(null);
+      d.oncancel = e => { e.preventDefault(); done(null); };
+      d.showModal();
+      setTimeout(() => $('ctext').focus(), 100);
+    });
+}
+
+// Drag & drop support
+const zone = $('uploadZone');
+['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => {
+  e.preventDefault();
+  zone.classList.add('drag');
+}));
+['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => {
+  e.preventDefault();
+  zone.classList.remove('drag');
+}));
+zone.addEventListener('drop', e => {
+  const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (files.length) processFiles(files);
+});
+
+$('files').onchange = e => {
+   const files = [...e.target.files];
+   e.target.value = '';
+   if (files.length) processFiles(files);
+};
+
+async function processFiles(files) {
+  if (busy || reading) return say('Please wait for the current batch to finish.', true);
+  if (files.length > 60) {
+    if (!confirm(`You selected ${files.length} photos. Processing many images can take time and use memory. Continue?`)) return;
+  }
+  reading++;
+  $('go').disabled = true;
+  let added = 0;
+  try {
+    if (!window.Tesseract) {
+      say('Loading text reader…');
+      await script('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    }
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      say(`Reading photo ${i + 1} of ${files.length}…`);
+      const url = URL.createObjectURL(f);
+      let text = '';
+      try {
+        const result = await Tesseract.recognize(f, 'eng', {
+          logger: m => {
+             if (m.status === 'recognizing text' && m.progress) {
+               say(`Reading photo ${i + 1} of ${files.length} (${Math.round(m.progress * 100)}%)…`);
+             }
+          }
+        });
+
+
+          text = (result.data.text || '').replace(/\s*\n\s*/g, ', ').replace(/\s+/g, ' ').trim();
+        } catch (err) {
+          say(err.message || 'Could not read this photo. You can type the address.', true);
+        }
+        const ok = await ask(url, text);
+        if (ok) {
+          const it = newItem(ok);
+          it.img = url;
+          items.push(it);
+          added++;
+          invalidate();
+        } else {
+          URL.revokeObjectURL(url);
+        }
+      }
+      if (added) say(`Added ${added} address${added > 1 ? 'es' : ''}.`);
+      else say('');
+    } catch (e) {
+      say(e.message || 'Something went wrong while reading photos.', true);
+    } finally {
+      reading--;
+      $('go').disabled = reading > 0 || busy;
+    }
+}
+
+/* ─── Map ─── */
+function loadMaps() {
+  if (map) return Promise.resolve();
+  return loading ||= new Promise((ok, no) => {
+
+
+
+      let m, timer;
+      const fail = () => {
+         clearTimeout(timer);
+         m?.remove();
+         loading = null;
+         no(Error('Map could not load. Check internet and reload.'));
+      };
+      if (!window.maplibregl) return fail();
+      try { m = new maplibregl.Map({
+         container: 'map',
+         style: 'https://tiles.openfreemap.org/styles/positron',
+         center: [80.228, 12.901],
+         zoom: 15.5,
+         pitch: 55,
+         bearing: -20
+      }); } catch (_) { return fail(); }
+      timer = setTimeout(fail, 22000);
+      m.on('load', () => {
+         clearTimeout(timer);
+         map = m;
+         try {
+           m.addLayer({
+             id: '3d',
+             type: 'fill-extrusion',
+             source: 'openmaptiles',
+             'source-layer': 'building',
+             minzoom: 14,
+             paint: {
+               'fill-extrusion-color': '#1B263B',
+               'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+               'fill-extrusion-opacity': 0.85
+             }
+           });
+         } catch (_) {}
+         m.on('click', e => {
+           if (!picking) return;
+           picking.pos = { lat: e.lngLat.lat, lng: e.lngLat.lng, type: 'MANUAL' };
+           delete picking.problem;
+           picking = null;
+           invalidate();
+           tab('add');
+           say('Location pinned. Tap Group & build route when ready.');
+         });
+         ok();
+      });
+      m.on('error', e => console.warn('Map warning:', e.error?.message));
+    });
+}
+
+async function getJSON(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw Error('Map service is busy (' + r.status + '). Try again shortly.');
+  return r.json();
+}
+
+async function geocode(address) {
+  const wait = lastGeocode + 1100 - Date.now();
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastGeocode = Date.now();
+
+
+    const q = encodeURIComponent(address + ', ' + $('city').value);
+    const x = (await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=${q}`))[0];
+    return x ? { lat: +x.lat, lng: +x.lon, type: x.place_rank >= 28 ? 'ROOFTOP' : 'ROUGH' } : null;
+}
+
+function dist(a, b) {
+  const R = 6371000, d = Math.PI / 180;
+  const h = Math.sin((b.lat - a.lat) * d / 2) ** 2 +
+    Math.cos(a.lat * d) * Math.cos(b.lat * d) * Math.sin((b.lng - a.lng) * d / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+const centre = m => ({
+  lat: m.reduce((s, p) => s + p.pos.lat, 0) / m.length,
+  lng: m.reduce((s, p) => s + p.pos.lng, 0) / m.length
+});
+
+/** Greedy clustering: groups of addresses within radius of each other share one stop */
+function cluster(list, radius) {
+  let left = [...list];
+  const out = [];
+  while (left.length) {
+    let best = [];
+    for (const p of left) {
+      const n = left.filter(q => dist(p.pos, q.pos) <= radius);
+      if (n.length > best.length) best = n;
+    }
+    out.push({ members: best, centre: centre(best) });
+    left = left.filter(p => !best.includes(p));
+  }
+  return out;
+}
+
+
+
+const OSRM = 'https://router.project-osrm.org';
+const xy = p => `${p.lng},${p.lat}`;
+
+async function snap(p) {
+  const j = await getJSON(`${OSRM}/nearest/v1/driving/${xy(p)}?number=5`);
+  const w = j.waypoints.find(w => w.name) || j.waypoints[0];
+  return { pos: { lat: w.location[1], lng: w.location[0] }, street: w.name || '' };
+}
+
+async function route(origin, groups) {
+  let left = [];
+  let from = origin;
+  const ordered = [];
+  for (const g of groups) {
+    left.push({ ...g, ...(await snap(g.centre)) });
+    await new Promise(r => setTimeout(r, 900));
+  }
+  while (left.length) {
+    left.sort((a, b) => dist(from, a.pos) - dist(from, b.pos));
+    const g = left.shift();
+    ordered.push(g);
+    from = g.pos;
+  }
+  const result = { stops: [], coords: [], total: 0 };
+  from = origin;
+  for (let i = 0; i < ordered.length; i += 40) {
+    const part = ordered.slice(i, i + 40);
+    const j = await getJSON(
+       `${OSRM}/route/v1/driving/${[from, ...part.map(g => g.pos)].map(xy).join(';')}?overview=full&geometries=geojson`
+    );
+    const r = j.routes[0];
+    result.coords.push(...r.geometry.coordinates);
+    result.total += r.distance;
+    part.forEach((g, n) => result.stops.push({
+       ids: g.members.map(m => m.id),
+       pos: g.pos,
+       street: g.street,
+       leg: r.legs[n].distance
+    }));
+    from = part.at(-1).pos;
+  }
+  return result;
+}
+
+$('go').onclick = async () => {
+  if (busy || reading) return;
+  busy = true;
+  $('go').disabled = true;
+  $('add').inert = true;
+  try {
+    await loadMaps();
+    const pending = items.filter(i => i.status === 'pending' && i.address.trim());
+
+
+    const good = [];
+    if (!pending.length) throw Error('No pending addresses to route.');
+
+    for (let n = 0; n < pending.length; n++) {
+      const it = pending[n];
+      say(`Locating ${n + 1} of ${pending.length}…`);
+      if (!it.pos || it.pos.type === 'ROUGH') it.pos = await geocode(it.address);
+      if (it.pos && ['ROOFTOP', 'MANUAL'].includes(it.pos.type)) {
+        delete it.problem;
+        good.push(it);
+      } else {
+        it.problem = it.pos
+          ? 'Only a rough location. Pin on map for accuracy.'
+          : 'Not found. Pin on map.';
+      }
+    }
+
+    if (!good.length) throw Error('No address located precisely. See notes under each one and pin them on the map.');
+
+    let origin;
+    const s = $('start').value.trim();
+    if (s) {
+      origin = await geocode(s);
+      if (!origin) throw Error('Start point not found. Check the address or leave blank for GPS.');
+    } else {
+      origin = await new Promise((ok, no) =>
+        navigator.geolocation.getCurrentPosition(
+          p => ok({ lat: p.coords.latitude, lng: p.coords.longitude }),
+          () => no(Error('Location unavailable. Type a start point above.')),
+          { enableHighAccuracy: true, timeout: 16000 }
+        )
+      );
+    }
+
+    say('Building road route & grouping nearby stops…');
+    const radius = +$('radius').value;
+
+
+
+      plan = await route(origin, cluster(good, radius));
+      plan.origin = origin;
+      plan.radius = radius;
+      save();
+      render();
+      await draw();
+      tab('route');
+      const skipped = pending.length - good.length;
+      say(
+         `${plan.stops.length} stop${plan.stops.length !== 1 ? 's' : ''}, ${km(plan.total)} total.` +
+         (skipped ? ` ${skipped} address${skipped > 1 ? 'es' : ''} still need a precise pin.` : '')
+      );
+    } catch (e) {
+      say(e.message, true);
+      renderList();
+    }
+    busy = false;
+    $('add').inert = false;
+    $('go').disabled = reading > 0;
+};
+
+const km = m => (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km');
+
+async function draw(refit = true) {
+  markers.forEach(m => m.remove());
+  markers = [];
+  if (!map) return;
+
+    const data = {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: plan ? plan.coords : [] }
+    };
+    if (map.getSource('r')) {
+      map.getSource('r').setData(data);
+    } else {
+      map.addSource('r', { type: 'geojson', data });
+      map.addLayer({
+        id: 'rb',
+        type: 'line',
+        source: 'r',
+        paint: { 'line-color': '#0D1B2A', 'line-width': 10 },
+        layout: { 'line-cap': 'round', 'line-join': 'round' }
+      });
+      map.addLayer({
+        id: 'rl',
+        type: 'line',
+        source: 'r',
+        paint: {
+
+
+            'line-color': '#D4C4A8',
+            'line-width': 5,
+            'line-dasharray': [1.2, 1.6]
+        }
+      });
+    }
+    if (!plan) return;
+
+    const add = (p, cls, text, title) => {
+      markers.push(
+         new maplibregl.Marker({
+           element: el('div', { className: cls, textContent: text, title })
+         }).setLngLat([p.lng, p.lat]).addTo(map)
+      );
+    };
+    add(plan.origin, 'pin start', 'S', 'Start');
+    plan.stops.forEach((s, i) => {
+      s.ids.forEach(id => {
+         const it = items.find(x => x.id === id);
+         if (it?.pos) add(it.pos, 'dot', '', it.address);
+      });
+      add(s.pos, 'pin', String(i + 1), s.street || 'Stop');
+    });
+    if (refit) fit();
+}
+
+function fit() {
+  if (!map || !plan) return;
+  const b = new maplibregl.LngLatBounds();
+  [...plan.coords, [plan.origin.lng, plan.origin.lat]].forEach(c => b.extend(c));
+  const wide = innerWidth >= 860;
+  map.fitBounds(b, {
+    pitch: 45,
+    padding: {
+      top: 90,
+      right: 70,
+      left: wide ? 480 : 80,
+      bottom: wide ? 40 : Math.min($('panel').offsetHeight + 24, innerHeight * 0.55)
+    }
+
+
+
+  });
+}
+$('fit').onclick = fit;
+$('tilt').onclick = () => map && map.easeTo({ pitch: map.getPitch() > 10 ? 0 : 55 });
+
+async function focus(pos) {
+  try {
+    await loadMaps();
+    if (!markers.length) await draw();
+    map.easeTo({
+      center: [pos.lng, pos.lat],
+      zoom: 17.5,
+      offset: [innerWidth < 860 ? 0 : 200, innerWidth < 860 ? -innerHeight * 0.2 : 0]
+    });
+  } catch (e) { say(e.message, true); }
+}
+
+function mark(it, status) {
+  it.status = status;
+  it.time = status === 'pending' ? null : new Date().toLocaleString();
+  save();
+  renderRoute();
+  renderDash();
+  draw(false);
+}
+
+function itemCard(it, stop) {
+  const c = el('div', { className: 'card ' + it.status });
+  c.append(el('div', { textContent: it.address, style: 'font-weight:500;line-height:1.4' }));
+  if (stop && it.pos) {
+    c.append(el('div', {
+      className: 'hint mt-8',
+      textContent: `${km(dist(stop.pos, it.pos))} from common stop (straight line)`
+    }));
+  }
+  if (it.time) {
+    c.append(el('div', {
+      className: 'hint',
+      textContent: `${it.status} · ${it.time}`
+    }));
+  }
+  const r = el('div', { className: 'actions' });
+  if (it.status === 'pending') {
+    r.append(
+      el('button', { className: 'primary', textContent: '✓ Delivered', onclick: () => mark(it, 'delivered') }),
+      el('button', { className: 'ghost', textContent: '↩ Return', onclick: () => mark(it, 'returned') }),
+      el('button', { className: 'danger', textContent: '✕ Cancel', onclick: () => mark(it, 'cancelled') })
+
+
+      );
+    } else {
+      r.append(el('button', { className: 'ghost', textContent: 'Undo', onclick: () => mark(it, 'pending') }));
+    }
+    if (it.pos) {
+      r.append(el('button', { className: 'ghost', textContent: 'Show', onclick: () => focus(it.pos) }));
+    }
+    c.append(r);
+    return c;
+}
+
+function renderRoute() {
+  const q = $('q').value.trim().toLowerCase();
+  const out = $('groups');
+  out.replaceChildren();
+  const match = i => i.address.toLowerCase().includes(q);
+
+    if (!plan) {
+      out.append(...items.filter(match).map(i => itemCard(i)));
+      if (!items.length) {
+        out.append(el('div', { className: 'card grow' },
+          el('b', { textContent: 'No route yet' }),
+          'Add addresses, then tap Group & build route.'
+        ));
+      }
+      return;
+    }
+
+    const near = new Set();
+    plan.stops.forEach((s, n) => {
+      const m = s.ids.map(id => items.find(i => i.id === id)).filter(Boolean);
+      if (q && !m.some(match)) return;
+      m.forEach(i => near.add(i));
+
+      const head = el('div', { className: 'stop-head' });
+      head.append(
+        el('div', {},
+          el('div', { className: 'stop-num', textContent: `Stop ${n + 1}` }),
+          el('div', {
+            className: 'stop-info',
+            textContent: `${s.street || 'Unnamed road'} · ${m.length} package${m.length !== 1 ? 's' : ''}`
+          }),
+
+
+
+            el('div', {
+               className: 'stop-info',
+               textContent: `${km(s.leg)} by road from ${n ? 'stop ' + n : 'start'}${n && s.leg > plan.radius ? ' (outside group radius)' : ''}`
+            })
+        )
+      );
+
+      const actions = el('div', { className: 'actions', style: 'margin:0' });
+      actions.append(
+         el('button', { className: 'ghost', textContent: 'Show on map', onclick: () => focus(s.pos) }),
+         el('a', {
+           className: 'btn primary',
+           textContent: 'Navigate',
+           target: '_blank',
+           rel: 'noopener',
+           href: `https://www.google.com/maps/dir/?api=1&destination=${s.pos.lat},${s.pos.lng}`
+         })
+      );
+
+      const card = el('div', { className: 'stop-card' });
+      card.append(head, actions, el('div', { className: 'packages' }, ...m.map(i => itemCard(i, s))));
+      out.append(card);
+    });
+
+    const rest = items.filter(i => !near.has(i) && match(i) && !plan.stops.some(s => s.ids.includes(i.id)));
+    if (rest.length) {
+      out.append(el('b', {
+        textContent: 'Not in this route',
+        style: 'display:block;margin:16px 0 8px;color:var(--sand)'
+      }), ...rest.map(i => itemCard(i)));
+    }
+    if (!out.children.length) out.append(el('div', { className: 'hint', textContent: 'No matching address.' }));
+}
+
+$('q').oninput = () => {
+   renderRoute();
+   const q = $('q').value.trim().toLowerCase();
+   const hit = q.length > 2 && items.find(i => i.pos && i.address.toLowerCase().includes(q));
+   if (hit && map) focus(hit.pos);
+};
+
+function renderDash() {
+  progress();
+
+
+    const count = s => items.filter(i => i.status === s).length;
+    const d = count('delivered'), r = count('returned'), x = count('cancelled'), p = count('pending');
+    const stat = (n, t) => el('div', { className: 'card' },
+      el('b', { textContent: n }),
+      el('span', { textContent: t })
+    );
+    const bar = el('progress', { max: items.length || 1, value: d + r + x });
+    bar.style.width = '100%';
+    bar.style.marginTop = '10px';
+
+    $('dash').replaceChildren(
+      el('div', { className: 'stats' },
+         stat(p, 'Pending'),
+         stat(d, 'Delivered'),
+         stat(r, 'Returned'),
+         stat(x, 'Cancelled')
+      ),
+      el('div', { className: 'card', style: 'margin-top:4px' },
+         el('div', { textContent: `${d + r + x} of ${items.length} handled`, style: 'font-weight:600' }),
+         bar,
+         el('div', {
+           className: 'hint mt-8',
+           textContent: plan
+              ? `${plan.stops.length} stops · ${km(plan.total)} planned · radius ${plan.radius} m`
+              : 'No route yet'
+         })
+      ),
+      el('button', {
+         className: 'primary',
+         style: 'width:100%;margin-top:8px',
+         textContent: 'Download report (CSV)',
+         onclick: csv
+      }),
+      ...(items.length
+         ? items.map(i => itemCard(i))
+         : [el('div', { className: 'card grow' }, 'Delivery activity appears here.')])
+    );
+}
+
+function csv() {
+  const cell = v => {
+    let s = String(v ?? '');
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const rows = [
+
+
+
+      ['Stop', 'Address', 'Status', 'Updated'],
+      ...items.map(i => {
+         const n = plan ? plan.stops.findIndex(s => s.ids.includes(i.id)) : -1;
+         return [n < 0 ? '' : n + 1, i.address, i.status, i.time || ''];
+      })
+    ];
+    const blob = new Blob(['\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' });
+    el('a', { href: URL.createObjectURL(blob), download: 'delivery-report.csv' }).click();
+}
+
+function render() {
+  renderList();
+  renderRoute();
+  renderDash();
+}
+
+function progress() {
+  const d = items.filter(i => i.status !== 'pending').length;
+  $('prog').max = items.length || 1;
+  $('prog').value = d;
+  $('mission').textContent = items.length
+    ? `Deliveries handled (${d}/${items.length})`
+    : 'Add your first address';
+}
+
+/* Photo previews are temporary and do not survive a reload */
+items.forEach(i => delete i.img);
+if (plan && !plan.coords) plan = null;
+render();
+if (plan) tab('route');
+loadMaps().then(draw).catch(e => say(e.message, true));
+</script>
+</body>
+</html>
